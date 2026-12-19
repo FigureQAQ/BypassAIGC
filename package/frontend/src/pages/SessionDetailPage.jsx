@@ -341,7 +341,7 @@ const SessionDetailPage = ({ theme, onToggleTheme }) => {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-slate-800 flex items-center justify-center">
         <div className="text-center">
-          <div className="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <div className="w-16 h-16 border-4 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-gray-600 dark:text-slate-300">加载中...</p>
         </div>
       </div>
@@ -354,7 +354,7 @@ const SessionDetailPage = ({ theme, onToggleTheme }) => {
   const isActive = session.status === 'processing' || session.status === 'queued';
 
   return (
-    <div className="min-h-screen bg-ios-background dark:bg-slate-950">
+    <div className="min-h-screen bg-[#f3f6f3] dark:bg-slate-950">
       {/* 顶部导航 - iOS Glass Style */}
       <nav className="bg-white/80 dark:bg-slate-800/90 backdrop-blur-xl border-b border-ios-separator dark:border-slate-700 sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -362,7 +362,7 @@ const SessionDetailPage = ({ theme, onToggleTheme }) => {
             <div className="flex items-center gap-3">
               <button
                 onClick={() => navigate('/workspace')}
-                className="flex items-center gap-1 text-ios-blue dark:text-blue-300 hover:opacity-70 transition-opacity -ml-2 px-2 py-1 rounded-lg"
+                className="flex items-center gap-1 text-[#087663] dark:text-teal-300 hover:opacity-70 transition-opacity -ml-2 px-2 py-1 rounded-lg"
               >
                 <ArrowLeft className="w-5 h-5" />
                 <span className="text-[17px] font-normal">返回</span>
@@ -391,7 +391,7 @@ const SessionDetailPage = ({ theme, onToggleTheme }) => {
                   
                   <button
                     onClick={() => handleExport(true)}
-                    className="flex items-center gap-1.5 bg-ios-blue hover:bg-blue-600 text-white font-semibold py-1.5 px-4 rounded-full transition-all active:scale-[0.98] text-[15px]"
+                    className="flex items-center gap-1.5 bg-[#087663] hover:bg-teal-600 text-white font-semibold py-1.5 px-4 rounded-full transition-all active:scale-[0.98] text-[15px]"
                   >
                     <Download className="w-4 h-4" />
                     导出
@@ -438,7 +438,7 @@ const SessionDetailPage = ({ theme, onToggleTheme }) => {
           <div className={`mb-6 rounded-2xl border p-4 ${
             session.status === 'failed'
               ? 'border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950'
-              : 'border-blue-100 dark:border-blue-900 bg-blue-50 dark:bg-blue-950'
+              : 'border-teal-100 dark:border-teal-900 bg-teal-50 dark:bg-teal-950'
           }`}>
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -448,7 +448,7 @@ const SessionDetailPage = ({ theme, onToggleTheme }) => {
                   {isActive && elapsed && ` · 已用时 ${elapsed}`}
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 text-[18px] font-semibold text-ios-blue dark:text-blue-300">
+              <div className="flex items-center gap-1.5 text-[18px] font-semibold text-[#087663] dark:text-teal-300">
                 <Clock3 className="w-4 h-4" />
                 {progressPercent}%
               </div>
@@ -456,7 +456,7 @@ const SessionDetailPage = ({ theme, onToggleTheme }) => {
             <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/80 dark:bg-slate-800/90">
               <div
                 className={`h-full rounded-full transition-[width] duration-300 ${
-                  session.status === 'failed' ? 'bg-red-400' : 'bg-ios-blue'
+                  session.status === 'failed' ? 'bg-red-400' : 'bg-[#087663]'
                 }`}
                 style={{ width: `${progressPercent}%` }}
               />
@@ -472,7 +472,7 @@ const SessionDetailPage = ({ theme, onToggleTheme }) => {
         {(session.source_type !== 'text' || session.word_count > 0) && (
           <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-ios p-4 mb-6 border border-gray-100 dark:border-slate-700">
             <div className="flex flex-wrap items-center gap-2 mb-3">
-              <span className="text-[11px] px-2 py-1 rounded-md bg-blue-50 dark:bg-blue-950 text-ios-blue dark:text-blue-300 font-semibold">
+              <span className="text-[11px] px-2 py-1 rounded-md bg-teal-50 dark:bg-teal-950 text-[#087663] dark:text-teal-300 font-semibold">
                 {session.source_type === 'docx' ? 'Word 文档' : session.source_type === 'pdf' ? 'PDF 文档' : session.source_type === 'md' ? 'Markdown 文档' : '文本'}
               </span>
               {session.source_filename && (
@@ -577,7 +577,7 @@ const SessionDetailPage = ({ theme, onToggleTheme }) => {
                   </div>
 
                   <button
-                    className="text-ios-blue dark:text-blue-300 text-[13px] px-3 py-1 hover:bg-blue-50 dark:hover:bg-blue-900 rounded-md transition-colors"
+                    className="text-[#087663] dark:text-teal-300 text-[13px] px-3 py-1 hover:bg-teal-50 dark:hover:bg-teal-900 rounded-md transition-colors"
                     onClick={() => {
                         navigator.clipboard.writeText(getDisplayText());
                         toast.success('已复制到剪贴板');
@@ -636,10 +636,10 @@ const SessionDetailPage = ({ theme, onToggleTheme }) => {
                   {changes.map((change, index) => (
                     <div key={change.id} className="border border-gray-100 dark:border-slate-700 rounded-xl p-5 hover:shadow-md transition-shadow">
                       <div className="flex items-center gap-2 mb-4">
-                        <span className="bg-blue-50 dark:bg-blue-950 text-ios-blue dark:text-blue-300 text-[11px] font-bold px-2 py-1 rounded-md uppercase tracking-wide">
+                        <span className="bg-teal-50 dark:bg-teal-950 text-[#087663] dark:text-teal-300 text-[11px] font-bold px-2 py-1 rounded-md uppercase tracking-wide">
                           段落 {change.segment_index + 1}
                         </span>
-                        <span className="bg-blue-50 dark:bg-blue-950 text-ios-blue dark:text-blue-300 text-[11px] font-bold px-2 py-1 rounded-md uppercase tracking-wide">
+                        <span className="bg-teal-50 dark:bg-teal-950 text-[#087663] dark:text-teal-300 text-[11px] font-bold px-2 py-1 rounded-md uppercase tracking-wide">
                           {change.stage === 'polish' ? '润色' :
                            change.stage === 'emotion_polish' ? '仅润色' :
                            '增强'}
@@ -727,13 +727,13 @@ const SessionDetailPage = ({ theme, onToggleTheme }) => {
             <div className="flex border-t border-gray-200 dark:border-slate-600 divide-x divide-gray-200">
               <button
                 onClick={() => setShowExportModal(false)}
-                className="flex-1 py-3.5 text-[17px] font-normal text-ios-blue dark:text-blue-300 hover:bg-gray-50 dark:hover:bg-slate-700 active:bg-gray-100 transition-colors"
+                className="flex-1 py-3.5 text-[17px] font-normal text-[#087663] dark:text-teal-300 hover:bg-gray-50 dark:hover:bg-slate-700 active:bg-gray-100 transition-colors"
               >
                 取消
               </button>
               <button
                 onClick={() => handleExport(true)}
-                className="flex-1 py-3.5 text-[17px] font-semibold text-ios-blue dark:text-blue-300 hover:bg-gray-50 dark:hover:bg-slate-700 active:bg-gray-100 transition-colors"
+                className="flex-1 py-3.5 text-[17px] font-semibold text-[#087663] dark:text-teal-300 hover:bg-gray-50 dark:hover:bg-slate-700 active:bg-gray-100 transition-colors"
               >
                 确认导出
               </button>

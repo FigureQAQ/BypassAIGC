@@ -17,7 +17,7 @@ const PageLoader = () => (
 
 function App() {
   const [theme, setTheme] = useState(() => (
-    localStorage.getItem('workspaceTheme') === 'light' ? 'light' : 'dark'
+    localStorage.getItem('workspaceTheme') === 'dark' ? 'dark' : 'light'
   ));
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;

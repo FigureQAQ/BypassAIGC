@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
-  Activity,
+  Feather, Layers, Repeat, Wand2, Activity,
   RefreshCw,
   Check,
   CheckCircle2,
@@ -16,13 +16,12 @@ import {
   Play,
   Search,
   Settings2,
-  Sparkles,
   Square,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import { getSavedModel, optimizationAPI, wordFormatterAPI } from '../api';
+import { DEFAULT_URL, DEFAULT_MODEL, getSavedUrl, getSavedModel, optimizationAPI, wordFormatterAPI } from '../api';
 import { formatElapsed } from '../formatElapsed';
 import ThemeToggle from '../ThemeToggle';
 
@@ -35,7 +34,7 @@ const MODES = [
 
 const getSavedConfig = () => ({
   apiKey: localStorage.getItem('userApiKey') || '',
-  baseUrl: localStorage.getItem('userBaseUrl') || 'https://api.deepseek.com',
+  baseUrl: getSavedUrl(),
   model: getSavedModel(),
 });
 
@@ -57,25 +56,66 @@ function WorkspacePage({ theme, onToggleTheme }) {
   const dragDepth = useRef(0);
   const connectionTest = useRef(null);
   const [inputMode, setInputMode] = useState('text');
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => {
+    try { return sessionStorage.getItem('workspaceDraft') || ''; }
+    catch { return ''; }
+  });
+  const pendingDraft = useRef('');
+  useEffect(() => () => {
+    if (!pendingDraft.current) return;
+    try { sessionStorage.setItem('workspaceDraft', pendingDraft.current); } catch { /* Storage unavailable. */ }
+  }, []);
+  const [draftStatus, setDraftStatus] = useState('');
+  useEffect(() => {
+    pendingDraft.current = text;
+    const save = () => {
+      try {
+        if (text) sessionStorage.setItem('workspaceDraft', text);
+        else sessionStorage.removeItem('workspaceDraft');
+        setDraftStatus(text ? '草稿已暂存到此标签页' : '');
+      } catch { setDraftStatus('无法暂存，请自行备份'); }
+    };
+    if (!text) { save(); return; }
+    setDraftStatus('正在暂存…');
+    const timer = setTimeout(save, 350);
+    window.addEventListener('pagehide', save);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pagehide', save);
+
+    };
+  }, [text]);
   const [file, setFile] = useState(null);
   const [draggingFile, setDraggingFile] = useState(false);
   const [processingMode, setProcessingMode] = useState(getSavedMode);
   const [sessions, setSessions] = useState([]);
-  const [activeSession, setActiveSession] = useState(null);
+  const [activeSession, setActiveSession] = useState(() => {
+    try { return sessionStorage.getItem('workspaceTask'); }
+    catch { return null; }
+  });
+  const [taskLink, setTaskLink] = useState(activeSession);
+  const [offline, setOffline] = useState(false);
+  const trackTask = (id) => {
+    setActiveSession(id);
+    setOffline(false);
+    if (id) setTaskLink(id);
+    try {
+      if (id) sessionStorage.setItem('workspaceTask', id);
+      else sessionStorage.removeItem('workspaceTask');
+    } catch { /* Tracking still works until navigation. */ }
+  };
   const [progress, setProgress] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const [showAdvanced, setShowAdvanced] = useState(() => (
-    !getSavedConfig().apiKey.trim() && !localStorage.getItem('apiReminderSeenV2')
-  ));
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const keyInput = useRef(null);
   const [showKey, setShowKey] = useState(false);
   const [config, setConfig] = useState(getSavedConfig);
-  const [apiStatus, setApiStatus] = useState(() => (
-    localStorage.getItem('validatedApiConfig') === JSON.stringify(getSavedConfig()) ? 'success' : 'idle'
-  ));
+  const [apiStatus, setApiStatus] = useState('idle');
+  useEffect(() => { localStorage.removeItem('validatedApiConfig'); }, []);
   const [models, setModels] = useState([]);
   const [modelStatus, setModelStatus] = useState('idle');
+  const [connectionError, setConnectionError] = useState('');
   const [modelError, setModelError] = useState('');
   const [modelRefresh, setModelRefresh] = useState(0);
   const apiKey = config.apiKey.trim();
@@ -83,9 +123,16 @@ function WorkspacePage({ theme, onToggleTheme }) {
   const [historySearch, setHistorySearch] = useState('');
 
   const updateConfig = (patch) => {
+    setConnectionError('');
     connectionTest.current?.abort();
+    if (patch.baseUrl !== undefined || patch.apiKey !== undefined) setModelRefresh(0);
     const nextConfig = { ...config, ...patch };
-    setApiStatus(localStorage.getItem('validatedApiConfig') === JSON.stringify(nextConfig) ? 'success' : 'idle');
+    setApiStatus('idle');
+    if (patch.baseUrl !== undefined && patch.baseUrl.trim() !== baseUrl && apiKey) {
+      nextConfig.apiKey = '';
+      setShowKey(false);
+      toast('接口地址已变更，请重新填写密钥');
+    }
     setConfig(nextConfig);
     localStorage.setItem('userApiKey', nextConfig.apiKey);
     localStorage.setItem('userBaseUrl', nextConfig.baseUrl);
@@ -102,6 +149,7 @@ function WorkspacePage({ theme, onToggleTheme }) {
   }, []);
 
   const checkApi = async () => {
+    setConnectionError('');
     connectionTest.current?.abort();
     const controller = new AbortController();
     connectionTest.current = controller;
@@ -115,12 +163,14 @@ function WorkspacePage({ theme, onToggleTheme }) {
       if (controller.signal.aborted) return;
       if (!data.success) throw new Error('所选模型未返回文本');
       setApiStatus('success');
-      localStorage.setItem('validatedApiConfig', JSON.stringify(config));
-      localStorage.setItem('apiReminderSeenV2', '1');
       toast.success('模型连接成功');
     } catch (error) {
       if (controller.signal.aborted) return;
       setApiStatus('error');
+      const detail = String(errorText(error));
+      setConnectionError(/502|503|504/.test(detail + error?.response?.status)
+        ? '模型服务暂时不可用，请稍后重试或切换模型。'
+        : detail);
       toast.error(`API 连接失败：${errorText(error)}`);
     }
   };
@@ -133,7 +183,7 @@ function WorkspacePage({ theme, onToggleTheme }) {
   useEffect(() => {
     setModels([]);
     setModelError('');
-    if (!apiKey || !baseUrl) {
+    if (!apiKey || !baseUrl || !modelRefresh) {
       setModelStatus('idle');
       return undefined;
     }
@@ -167,9 +217,10 @@ function WorkspacePage({ theme, onToggleTheme }) {
       try {
         const { data: next } = await optimizationAPI.getSessionProgress(activeSession);
         if (disposed) return;
+        setOffline(false);
         setProgress(next);
         if (['completed', 'failed', 'stopped'].includes(next.status)) {
-          setActiveSession(null);
+          trackTask(null);
           if (next.status === 'failed') {
             toast.error(next.error_message || '处理失败，请查看任务详情');
           }
@@ -177,7 +228,17 @@ function WorkspacePage({ theme, onToggleTheme }) {
           return;
         }
       } catch (error) {
-        if (!disposed) console.warn('获取任务进度失败', error);
+        if (disposed) return;
+        if ([404, 410].includes(error.response?.status)) {
+          trackTask(null);
+          setTaskLink(null);
+          setProgress(null);
+          toast.error('任务已不存在，已停止查询');
+          return;
+        }
+        setOffline(true);
+        timer = window.setTimeout(pollProgress, 5000);
+        return;
       }
       if (!disposed) timer = window.setTimeout(pollProgress, 1500);
     };
@@ -191,10 +252,13 @@ function WorkspacePage({ theme, onToggleTheme }) {
 
   const submit = async () => {
     if (!config.apiKey.trim()) {
+      setShowAdvanced(true);
+      requestAnimationFrame(() => keyInput.current?.focus());
       toast.error('请先输入 API Key');
       return;
     }
     if (!baseUrl || !config.model.trim()) {
+      setShowAdvanced(true);
       toast.error('请填写 Base URL 和模型');
       return;
     }
@@ -209,16 +273,16 @@ function WorkspacePage({ theme, onToggleTheme }) {
     setSubmitting(true);
     try {
       const modelConfig = {
-        api_key: config.apiKey,
-        base_url: config.baseUrl,
-        model: config.model,
+        api_key: apiKey,
+        base_url: baseUrl,
+        model: config.model.trim(),
       };
       const response = inputMode === 'file'
         ? await optimizationAPI.startOptimizationFile(file, {
             processing_mode: processingMode,
-            apiKey: config.apiKey,
-            baseUrl: config.baseUrl,
-            model: config.model,
+            apiKey,
+            baseUrl,
+            model: config.model.trim(),
           })
         : await optimizationAPI.startOptimization({
             original_text: text,
@@ -228,10 +292,11 @@ function WorkspacePage({ theme, onToggleTheme }) {
             emotion_config: modelConfig,
           });
       const sessionId = response.data.session_id;
-      setActiveSession(sessionId);
+      if (!sessionId) throw new Error('服务未返回任务编号，已保留原文');
+      trackTask(sessionId);
       setProgress(response.data);
-      setText('');
-      setFile(null);
+      if (inputMode === 'text') setText(current => current === text ? '' : current);
+      else setFile(current => current === file ? null : current);
       if (fileInputRef.current) fileInputRef.current.value = '';
       await loadSessions();
       toast.success('任务已开始处理');
@@ -248,7 +313,7 @@ function WorkspacePage({ theme, onToggleTheme }) {
     try {
       await optimizationAPI.stopSession(activeSession);
       setProgress((current) => ({ ...current, status: 'stopped', elapsed_seconds: null }));
-      setActiveSession(null);
+      trackTask(null);
       await loadSessions();
       toast.success('任务已停止');
     } catch (error) {
@@ -310,11 +375,13 @@ function WorkspacePage({ theme, onToggleTheme }) {
     }
   };
 
-  const visibleSessions = sessions.filter((session) => {
+  const [limit, setLimit] = useState(8);
+  const matches = sessions.filter((session) => {
     const keyword = historySearch.trim().toLowerCase();
     return !keyword || [session.source_filename, session.preview_text, session.session_id]
       .some((value) => String(value || '').toLowerCase().includes(keyword));
-  }).slice(0, 8);
+  });
+  const visibleSessions = matches.slice(0, limit);
 
   const rawProgress = Number(progress?.progress || 0);
   const percent = Math.floor(Math.max(0, Math.min(100, rawProgress)));
@@ -326,19 +393,16 @@ function WorkspacePage({ theme, onToggleTheme }) {
 
   return (
     <main className="workspace-shell">
-      <div className="workspace-disclaimer">
-        本工具仅用于文本表达辅助与格式整理，处理结果请自行审核并承担最终使用责任。
-      </div>
       <header className="workspace-header">
         <div className="workspace-brand">
-          <div className="workspace-logo"><Sparkles size={18} /></div>
-          <div><strong>BypassAIGC</strong><span>AI 文本工作台</span></div>
+          <div className="workspace-logo"><Feather size={21} /></div>
+          <div><strong>BypassAIGC</strong><span>Writing Studio</span></div>
         </div>
         <div className="workspace-header-actions">
-          <div className={`api-badge ${apiStatus === 'success' ? 'is-connected' : ''}`}>
+          <button onClick={() => setShowAdvanced(!showAdvanced)} className={`api-badge ${apiStatus === 'success' ? 'is-connected' : ''}`}>
             <span className="api-dot" />
-            {apiStatus === 'testing' ? '正在测试 API' : apiStatus === 'success' ? 'API 已连接' : apiStatus === 'error' ? '连接失败' : apiKey ? 'API 已配置' : 'API 未配置'}
-          </div>
+            {apiStatus === 'testing' ? '正在测试 API' : apiStatus === 'success' ? 'API 已连接' : apiStatus === 'error' ? '连接失败' : apiKey ? 'API 已配置' : '配置 API'}
+          </button>
           <ThemeToggle theme={theme} onToggleTheme={onToggleTheme} />
           <button type="button" className="icon-button" onClick={() => setShowAdvanced((value) => !value)} aria-expanded={showAdvanced} aria-controls="workspace-api-config" aria-label="API 配置" title="API 配置">
             <Settings2 size={18} />
@@ -348,8 +412,13 @@ function WorkspacePage({ theme, onToggleTheme }) {
       {showAdvanced && <div className="api-settings"><section className="api-panel api-popover" id="workspace-api-config">
         <div className="panel-title"><KeyRound size={17} /><strong>API 配置</strong></div>
         <div className="api-fields">
-          <label className="api-key-field"><span>API Key</span><div><input type={showKey ? 'text' : 'password'} value={config.apiKey} onChange={(event) => updateConfig({ apiKey: event.target.value })} placeholder="请输入 API Key" /><button type="button" onClick={() => setShowKey((value) => !value)} aria-label={showKey ? '隐藏 API Key' : '显示 API Key'}>{showKey ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></label>
-          <label className="api-base-field"><span>Base URL</span><input value={config.baseUrl} onChange={(event) => updateConfig({ baseUrl: event.target.value })} placeholder="https://api.deepseek.com" /></label>
+          <button className="preset" onClick={() => updateConfig({
+            baseUrl: DEFAULT_URL, model: DEFAULT_MODEL,
+            ...(baseUrl !== DEFAULT_URL ? { apiKey: '' } : {}),
+          })}>使用 {DEFAULT_MODEL} · max2.jojocode.com{baseUrl !== DEFAULT_URL && '（切换地址将清空密钥）'}</button>
+          {connectionError && <div role="alert" className="connection-error">{connectionError}</div>}
+          <label className="api-key-field"><span>API Key</span><div><input ref={keyInput} type={showKey ? 'text' : 'password'} value={config.apiKey} onChange={(event) => updateConfig({ apiKey: event.target.value })} placeholder="请输入 API Key" /><button type="button" onClick={() => setShowKey((value) => !value)} aria-label={showKey ? '隐藏 API Key' : '显示 API Key'}>{showKey ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></label>
+          <label className="api-base-field"><span>Base URL · 更改地址会清空密钥</span><input value={config.baseUrl} onChange={(event) => updateConfig({ baseUrl: event.target.value })} placeholder={DEFAULT_URL} /></label>
           {models.length > 0 && (
             <label className="api-model-picker">
               <span>可用模型</span>
@@ -374,14 +443,12 @@ function WorkspacePage({ theme, onToggleTheme }) {
         </div>
       </section></div>}
 
-      <section className="workspace-hero">
-        <div>
-          <p className="eyebrow">SMART WRITING WORKSPACE</p>
-          <h1>让每一段文字，<span>更自然。</span></h1>
-          <p className="hero-copy">输入 API Key 后即可开始。上传文档或粘贴文本，选择处理目标，剩下的交给工作台。</p>
-        </div>
-        <div className="hero-orb"><Sparkles size={30} /></div>
-      </section>
+      <div className="studio-title">
+        <h1>文本工作台</h1>
+        <button className="model-chip" onClick={() => setShowAdvanced(!showAdvanced)} title="配置模型">
+          <Settings2 size={14} />{config.model || '选择模型'}
+        </button>
+      </div>
 
       <div className="workspace-grid">
         <section
@@ -391,12 +458,12 @@ function WorkspacePage({ theme, onToggleTheme }) {
           onDragLeave={onFileDragLeave}
           onDrop={onFileDrop}
         >
-          <div className="section-heading"><div><p className="eyebrow">STEP 01</p><h2>选择处理方式</h2></div><span className="muted-label">选择一个目标</span></div>
-          <div className="mode-grid">{MODES.map((mode) => <button key={mode.id} className={`mode-card ${processingMode === mode.id ? 'selected' : ''} accent-${mode.accent}`} onClick={() => { setProcessingMode(mode.id); localStorage.setItem('processingMode', mode.id); }}><span className="mode-check">{processingMode === mode.id && <Check size={13} />}</span><strong>{mode.title}</strong><small>{mode.description}</small>{mode.recommended && <em>推荐</em>}</button>)}</div>
+          <div className="section-heading"><div><p className="eyebrow">STEP 01</p><h2>选择处理方式</h2></div></div>
+          <div className="mode-grid">{MODES.map((mode, index) => <button aria-pressed={processingMode === mode.id} key={mode.id} className={`mode-card ${processingMode === mode.id ? 'selected' : ''} accent-${mode.accent}`} onClick={() => { setProcessingMode(mode.id); localStorage.setItem('processingMode', mode.id); }}><span className="mode-check">{processingMode === mode.id && <Check size={13} />}</span>{React.createElement([Wand2, Repeat, Layers, Feather][index], {size: 19})}<strong>{mode.title}</strong><small>{mode.description}</small>{mode.recommended && <em>推荐</em>}</button>)}</div>
 
           <div className="section-heading input-heading"><div><p className="eyebrow">STEP 02</p><h2>添加内容</h2></div><div className="input-tabs"><button className={inputMode === 'text' ? 'active' : ''} onClick={() => setInputMode('text')}>粘贴文本</button><button className={inputMode === 'file' ? 'active' : ''} onClick={() => setInputMode('file')}>上传文档</button></div></div>
           {inputMode === 'text' ? (
-            <textarea className="text-editor" value={text} onChange={(event) => setText(event.target.value)} placeholder="在这里粘贴或输入文章内容…" />
+            <textarea aria-label="原文" className="text-editor" value={text} onChange={(event) => setText(event.target.value)} placeholder="在这里粘贴或输入文章内容…" />
           ) : (
             <div className={`drop-zone ${file ? 'has-file' : ''}`}>
               <input ref={fileInputRef} type="file" hidden accept=".txt,.md,.markdown,.docx,.pdf" onChange={(event) => {
@@ -413,10 +480,29 @@ function WorkspacePage({ theme, onToggleTheme }) {
           )}
           <div className="editor-footer"><span>{inputMode === 'text' ? `${text.length.toLocaleString()} 字 · 可拖入文档` : file ? '已选择 1 个文件' : '尚未选择文件'}</span><div>{activeSession && <button className="stop-button" onClick={stop} disabled={stopping}><Square size={14} />{stopping ? '停止中' : '停止任务'}</button>}<button className="start-button" onClick={submit} disabled={submitting || Boolean(activeSession)}>{submitting ? <Loader2 className="spin" size={17} /> : <Play size={17} fill="currentColor" />}{submitting ? '正在启动…' : activeSession ? '任务处理中' : '开始处理'}</button></div></div>
 
+          {inputMode === 'text' && text && (
+            <div className="draft-info">
+              <span>{draftStatus}</span>
+              <button onClick={() => { if (window.confirm('清空当前文本和暂存草稿？')) setText(''); }}>清空文本</button>
+            </div>
+          )}
+          {taskLink && (
+            <div className="task-link">
+              <span role="status">{offline ? '进度更新中断，5 秒后重试' : activeSession ? '正在跟踪任务' : statusText(progress?.status)}</span>
+              <button onClick={() => navigate('/session/' + encodeURIComponent(taskLink))}>
+                {progress?.status === 'completed' ? '查看处理结果 →' : '查看任务详情 →'}
+              </button>
+            </div>
+          )}
           {progress && <div className={`progress-card ${progress.status === 'failed' ? 'is-failed' : ''}`}><div className="progress-top"><div><strong>当前任务</strong><span>{progress.current_stage || statusText(progress.status)}</span></div><b>{percent}%</b></div><div className="progress-track"><i style={{ width: `${percent}%` }} /></div><div className="progress-meta"><span><Clock3 size={14} />{statusText(progress.status)}</span>{elapsed && <span>{progress.status === 'completed' ? '共用时' : '已用时'} {elapsed}</span>}<span>{processedSegments}/{totalSegments || '—'} 段</span></div>{progress.status === 'failed' && (progress.error_message || progress.error) && <p className="progress-error">{progress.error_message || progress.error}</p>}</div>}
         </section>
 
-        <aside className="history-panel"><div className="section-heading"><div><p className="eyebrow">RECENT</p><h2><History size={20} />历史记录</h2></div><span className="history-count">{sessions.length}</span></div><div className="history-search"><Search size={15} /><input value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} placeholder="搜索历史记录" /></div><div className="history-list">{visibleSessions.length ? visibleSessions.map((session) => <div className={`history-item ${activeSession === session.session_id ? 'active' : ''}`} key={session.session_id} onClick={() => navigate(`/session/${session.session_id}`)}><div className="history-icon">{session.status === 'completed' ? <CheckCircle2 size={17} /> : <FileText size={17} />}</div><div className="history-content"><strong>{session.source_filename || '文本任务'}</strong><span>{statusText(session.status)} · {session.created_at ? new Date(session.created_at).toLocaleDateString() : '刚刚'}</span>{session.status === 'completed' && formatElapsed(session.elapsed_seconds) && <span>用时 {formatElapsed(session.elapsed_seconds)}</span>}</div><button onClick={(event) => { event.stopPropagation(); deleteSession(session); }} title="删除"><Trash2 size={15} /></button></div>) : <div className="empty-history"><History size={28} /><span>还没有处理记录</span><small>完成一次处理后，记录会显示在这里</small></div>}</div></aside>
+        <aside className="history-panel"><div className="section-heading"><div><p className="eyebrow">RECENT</p><h2><History size={20} />历史记录</h2></div><span className="history-count">{sessions.length}</span></div><div className="history-search"><Search size={15} /><input value={historySearch} onChange={(event) => { setHistorySearch(event.target.value); setLimit(8); }} aria-label="搜索历史记录" placeholder="搜索历史记录" /></div><div className="history-list">{visibleSessions.length ? visibleSessions.map((session) => <div className={`history-item ${activeSession === session.session_id ? 'active' : ''}`} key={session.session_id} onClick={() => navigate(`/session/${session.session_id}`)}><div className="history-icon">{session.status === 'completed' ? <CheckCircle2 size={17} /> : <FileText size={17} />}</div><div className="history-content"><strong>{session.source_filename || '文本任务'}</strong><span>{statusText(session.status)} · {session.created_at ? new Date(session.created_at).toLocaleDateString() : '刚刚'}</span>{session.status === 'completed' && formatElapsed(session.elapsed_seconds) && <span>用时 {formatElapsed(session.elapsed_seconds)}</span>}</div><button onClick={(event) => { event.stopPropagation(); deleteSession(session); }} title="删除"><Trash2 size={15} /></button></div>) : <div className="empty-history"><History size={28} /><span>{historySearch.trim() ? "没有匹配的记录" : "还没有处理记录"}</span><small>{historySearch.trim() ? "试试其他关键词" : "处理过的文档会显示在这里"}</small></div>}</div>
+          {matches.length > limit && <button className="more" onClick={() => setLimit(limit + 8)}>显示更多（剩余 {matches.length - limit} 条）</button>}
+        </aside>
+      </div>
+      <div className="workspace-disclaimer">
+        本工具仅用于文本表达辅助与格式整理，处理结果请自行审核并承担最终使用责任。
       </div>
     </main>
   );

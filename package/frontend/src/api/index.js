@@ -19,13 +19,18 @@ const fallbackApi = axios.create({
   timeout: 15000,
 });
 
-export const getSavedModel = () => (
-  localStorage.getItem('userModel')?.trim() || 'deepseek-v4-flash'
-);
+export const DEFAULT_URL = 'https://max2.jojocode.com/v1';
+export const DEFAULT_MODEL = 'gpt-6.2-sol';
+
+export const getSavedUrl = () => localStorage.getItem('userBaseUrl')?.trim()
+  || (localStorage.getItem('userApiKey') ? 'https://api.deepseek.com' : DEFAULT_URL);
+
+export const getSavedModel = () => localStorage.getItem('userModel')?.trim()
+  || (getSavedUrl() === DEFAULT_URL ? DEFAULT_MODEL : 'deepseek-v4-flash');
 
 const getSavedModelConfig = () => {
   const apiKey = localStorage.getItem('userApiKey')?.trim() || '';
-  const baseUrl = localStorage.getItem('userBaseUrl')?.trim() || 'https://api.deepseek.com';
+  const baseUrl = getSavedUrl();
   return { model: getSavedModel(), api_key: apiKey || null, base_url: baseUrl };
 };
 
