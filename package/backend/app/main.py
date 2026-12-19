@@ -67,7 +67,7 @@ class CacheControlMiddleware(BaseHTTPMiddleware):
 app = FastAPI(
     title="AI 学术文本优化系统",
     description="降低 AIGC 率、降低重复率、仅润色与文档结构保留",
-    version="2.8.17"
+    version="2.8.18"
 )
 
 
@@ -200,7 +200,7 @@ async def root():
     """根路径"""
     return {
         "message": "AI 学术文本优化系统 API",
-        "version": "2.8.17",
+        "version": "2.8.18",
         "docs": "/docs"
     }
 

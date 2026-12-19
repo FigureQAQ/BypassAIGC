@@ -26,7 +26,7 @@ BypassAIGC 是一个面向中文学术文章和一般长文本的本地编辑工
 
 在 [GitHub Releases](https://github.com/FigureQAQ/BypassAIGC/releases) 下载并解压对应系统的包。Windows 双击 `BypassAIGC.exe`，Linux 和 macOS 可在解压目录运行 `./BypassAIGC`。程序会打开浏览器，也可手动访问 `http://localhost:9800/workspace`。
 
-发布包以对应版本的功能为准。要试用本文展示的界面，请运行当前分支的源码。
+发布包以对应版本的功能为准。本文展示的工作台界面从 v2.8.18 开始提供。
 
 ### 从源码运行（Windows）
 

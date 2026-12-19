@@ -36,7 +36,7 @@ def create_error_report(
         "endpoint": endpoint,
         "error": sanitize_message(error),
         "traceback": sanitize_message(traceback.format_exc()),
-        "app_version": "2.8.17",
+        "app_version": "2.8.18",
         "python_version": os.sys.version.split()[0],
     }
     path = _log_dir() / f"error-{now:%Y%m%d-%H%M%S-%f}.json"

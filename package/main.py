@@ -137,7 +137,7 @@ def warn_insecure_defaults():
 app = FastAPI(
     title="AI 学术文本优化系统",
     description="降低 AIGC 率、降低重复率、仅润色与文档结构保留",
-    version="2.8.17"
+    version="2.8.18"
 )
 
 
@@ -461,7 +461,7 @@ if os.path.exists(STATIC_DIR):
         index_file = os.path.join(STATIC_DIR, 'index.html')
         if os.path.exists(index_file):
             return FileResponse(index_file)
-        return {"message": "AI 文本优化系统 API", "version": "2.8.17", "docs": "/docs"}
+        return {"message": "AI 文本优化系统 API", "version": "2.8.18", "docs": "/docs"}
     
     @app.get("/workspace")
     @app.get("/workspace/{path:path}")
@@ -521,7 +521,7 @@ else:
         """根路径"""
         return {
             "message": "AI 论文润色增强系统 API",
-            "version": "2.8.17",
+            "version": "2.8.18",
             "docs": "/docs",
             "note": "静态文件目录不存在，仅 API 可用"
         }
