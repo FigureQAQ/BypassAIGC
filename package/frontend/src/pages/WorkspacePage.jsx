@@ -119,8 +119,13 @@ function WorkspacePage({ theme, onToggleTheme }) {
   const [modelError, setModelError] = useState('');
   const [modelRefresh, setModelRefresh] = useState(0);
   const apiKey = config.apiKey.trim();
-  const baseUrl = config.baseUrl.trim();
+  const address = config.baseUrl.trim();
+  const baseUrl = /^https:\/\/max2\.jojocode\.com\/?$/i.test(address) ? DEFAULT_URL : address;
   const [historySearch, setHistorySearch] = useState('');
+
+  const requestModels = () => {
+    if (apiKey && baseUrl && modelStatus === 'idle') setModelRefresh(v => v + 1);
+  };
 
   const updateConfig = (patch) => {
     setConnectionError('');
@@ -128,7 +133,7 @@ function WorkspacePage({ theme, onToggleTheme }) {
     if (patch.baseUrl !== undefined || patch.apiKey !== undefined) setModelRefresh(0);
     const nextConfig = { ...config, ...patch };
     setApiStatus('idle');
-    if (patch.baseUrl !== undefined && patch.baseUrl.trim() !== baseUrl && apiKey) {
+    if (patch.baseUrl !== undefined && patch.baseUrl.trim() !== address && apiKey) {
       nextConfig.apiKey = '';
       setShowKey(false);
       toast('接口地址已变更，请重新填写密钥');
@@ -168,10 +173,14 @@ function WorkspacePage({ theme, onToggleTheme }) {
       if (controller.signal.aborted) return;
       setApiStatus('error');
       const detail = String(errorText(error));
-      setConnectionError(/502|503|504/.test(detail + error?.response?.status)
-        ? '模型服务暂时不可用，请稍后重试或切换模型。'
-        : detail);
-      toast.error(`API 连接失败：${errorText(error)}`);
+      const status = error?.response?.status;
+      const message = status === 504 || error.code === 'ECONNABORTED'
+        ? '模型响应超时，请稍后重试或切换模型。'
+        : status === 500 && !error.response.data?.detail
+          ? '本地服务连接中断，请确认后端正在运行后重试。'
+          : [502, 503].includes(status) ? '模型服务暂时不可用，请稍后重试或切换模型。' : detail;
+      setConnectionError(message);
+      toast.error(`API 连接失败：${message}`);
     }
   };
 
@@ -194,7 +203,8 @@ function WorkspacePage({ theme, onToggleTheme }) {
       try {
         const { data } = await wordFormatterAPI.listModels({ api_key: apiKey, base_url: baseUrl }, controller.signal);
         if (controller.signal.aborted) return;
-        setModels(data);
+        if (!Array.isArray(data)) throw new Error('模型列表格式不正确，请手动输入模型名称');
+        setModels([...new Set(data.filter(name => typeof name === 'string').map(name => name.trim()).filter(Boolean))]);
         setModelStatus('ready');
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -428,9 +438,10 @@ function WorkspacePage({ theme, onToggleTheme }) {
               </select>
             </label>
           )}
-          <label><span>模型名称</span><input value={config.model} onChange={(event) => updateConfig({ model: event.target.value })} placeholder="输入模型名称" /></label>
+          <label><span>模型名称</span><input list="available-models" autoComplete="off" onFocus={requestModels} value={config.model} onChange={(event) => updateConfig({ model: event.target.value })} placeholder="输入或筛选模型" />
+            <datalist id="available-models">{models.map(name => <option key={name} value={name} />)}</datalist></label>
           <button type="button" className="test-api-button model-refresh-button" onClick={() => setModelRefresh((value) => value + 1)} disabled={!apiKey || !baseUrl || modelStatus === 'loading'}>
-            {modelStatus === 'loading' ? <Loader2 className="spin" size={15} /> : <RefreshCw size={15} />}刷新模型
+            {modelStatus === 'loading' ? <Loader2 className="spin" size={15} /> : <RefreshCw size={15} />}{modelStatus === 'loading' ? '获取中…' : models.length ? '刷新模型' : '获取模型列表'}
           </button>
           <div className="model-list-status" role="status">
             {modelStatus === 'loading' && '正在获取模型列表…'}

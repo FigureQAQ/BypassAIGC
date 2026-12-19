@@ -789,12 +789,14 @@ async def test_preprocess_connection(
 ):
     """使用当前页面配置执行一次最小模型请求，确认 API 可用。"""
     get_current_user(card_key, db)
+    ai_service = None
     try:
         ai_service = get_ai_service(
             api_key=request.api_key,
             base_url=request.base_url,
             model=request.model,
         )
+        ai_service._enable_logging = False
         response = await asyncio.wait_for(
             ai_service.complete(
                 [
@@ -810,7 +812,7 @@ async def test_preprocess_connection(
                 temperature=0,
                 max_tokens=16,
             ),
-            timeout=20,
+            timeout=45,
         )
         return {
             "success": bool(response and response.strip()),
@@ -821,7 +823,15 @@ async def test_preprocess_connection(
     except asyncio.TimeoutError:
         raise HTTPException(status_code=504, detail="API 连接超时，请检查网络、Base URL 或代理设置")
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"API 测试失败：{str(exc)}")
+        cause = exc.__cause__ or exc.__context__ or exc
+        if isinstance(cause, (AuthenticationError, PermissionDeniedError)):
+            raise HTTPException(status_code=401, detail="请检查 API Key 和模型访问权限") from None
+        if isinstance(cause, APITimeoutError):
+            raise HTTPException(status_code=504, detail="模型响应超时，请稍后重试") from None
+        raise HTTPException(status_code=400, detail="连接测试失败，请检查服务地址、模型名称和账户额度") from None
+    finally:
+        if ai_service is not None:
+            await ai_service.client.close()
 
 
 @router.post("/preprocess/text", response_model=PreprocessJobResponse)

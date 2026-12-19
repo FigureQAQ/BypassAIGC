@@ -85,18 +85,45 @@ if ([string]::IsNullOrWhiteSpace($apiKey) -or $apiKey -like "replace-*") {
     exit 1
 }
 
-$pythonCommand = Get-Command python -ErrorAction SilentlyContinue
-if (-not $pythonCommand) {
-    throw "Python 3.9+ was not found in PATH."
+function Test-WorkspacePython {
+    param([string]$Exe)
+    if (-not $Exe -or -not (Test-Path -LiteralPath $Exe)) { return $false }
+    & $Exe -c "import sys; sys.exit(sys.version_info[:2] not in [(3,11),(3,12)])"
+    return ($LASTEXITCODE -eq 0)
 }
+
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
     throw "Node.js 18+ and npm were not found in PATH."
 }
-
-if (-not (Test-Path $VenvPython)) {
-    Write-Host "[1/4] Creating Python environment..."
-    & $pythonCommand.Source -m venv $VenvDir
+# Preserve incompatible environments instead of installing into them.
+if ((Test-Path $VenvDir) -and -not (Test-WorkspacePython $VenvPython)) {
+    $VenvDir = Join-Path $RootDir ".runtime\venv"
+    $VenvPython = Join-Path $VenvDir "Scripts\python.exe"
+    $BackendStamp = Join-Path $VenvDir ".requirements.sha256"
 }
+if (-not (Test-WorkspacePython $VenvPython)) {
+    $pythonExe = $null
+    if (Get-Command py.exe -ErrorAction SilentlyContinue) {
+        foreach ($version in @("-3.12", "-3.11")) {
+            try { $candidate = & py.exe $version -c "import sys; print(sys.executable)" 2>$null } catch { continue }
+            if ($LASTEXITCODE -eq 0 -and (Test-WorkspacePython $candidate)) {
+                $pythonExe = $candidate
+                break
+            }
+        }
+    }
+    if (-not $pythonExe) {
+        $candidate = (Get-Command python.exe -ErrorAction SilentlyContinue).Source
+        if (Test-WorkspacePython $candidate) { $pythonExe = $candidate }
+    }
+    if (-not $pythonExe) {
+        throw "Install Python 3.12 or 3.11 with the Windows Python launcher, then run start.bat again."
+    }
+    Write-Host "[1/4] Creating Python environment with $pythonExe"
+    & $pythonExe -m venv $VenvDir
+    if ($LASTEXITCODE -ne 0) { throw "Python environment creation failed." }
+}
+& $VenvPython --version
 
 $requirementsHash = (Get-FileHash $RequirementsPath -Algorithm SHA256).Hash
 $installedRequirementsHash = if (Test-Path $BackendStamp) {
@@ -106,7 +133,7 @@ $installedRequirementsHash = if (Test-Path $BackendStamp) {
 }
 if ($requirementsHash -ne $installedRequirementsHash) {
     Write-Host "[2/4] Installing backend dependencies..."
-    & $VenvPython -m pip install --disable-pip-version-check -r $RequirementsPath
+    & $VenvPython -m pip install --disable-pip-version-check --only-binary=pydantic-core -r $RequirementsPath
     if ($LASTEXITCODE -ne 0) {
         throw "Backend dependency installation failed."
     }

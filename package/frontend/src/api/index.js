@@ -242,7 +242,7 @@ export const wordFormatterAPI = {
   testPreprocessConnection: (data, signal) =>
     api.post('/word-formatter/preprocess/test-connection', data, {
       signal,
-      timeout: 25000,
+      timeout: 50000,
     }),
   preprocessText: (text, options = {}) =>
     api.post('/word-formatter/preprocess/text', {

@@ -98,3 +98,21 @@ def test_model_listing_uses_configured_provider_and_handles_errors(
     if expected_status == 200:
         assert response.json() == ["alpha", "beta"]
     assert "example-credential" not in response.text
+
+
+@pytest.mark.parametrize("failure, status", [(None, 200), (TimeoutError, 504), (RuntimeError, 400)])
+def test_connection_closes_client_and_redacts_errors(client, monkeypatch, failure, status):
+    from unittest.mock import AsyncMock, Mock
+
+    service = Mock(model="example", base_url="https://models.example.com/v1")
+    service.client.close = AsyncMock()
+    service.complete = AsyncMock(return_value="ok")
+    if failure:
+        service.complete.side_effect = failure("example-credential")
+    monkeypatch.setattr(formatter, "get_ai_service", lambda **kwargs: service)
+    response = client.post("/word-formatter/preprocess/test-connection", json={
+        "api_key": "example-credential", "model": "example", "base_url": service.base_url,
+    })
+    assert response.status_code == status
+    assert "example-credential" not in response.text
+    service.client.close.assert_awaited_once()
